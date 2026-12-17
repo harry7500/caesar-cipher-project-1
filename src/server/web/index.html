@@ -1,0 +1,320 @@
+<title>Caesar Cipher Lab</title>
+<meta name="claude:search" content="A Caesar cipher tool for encrypting and decrypting text with a shift key, plus the C and x86 assembly source behind it. Type text, pick a key, and see each letter shifted with a per-character trace. Dark navy and gold look with frosted cards. Also known as a shift cipher or ROT-N tool, made for a C and MASM class project.">
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@500;700&family=Inter:wght@400;500;600&family=JetBrains+Mono:wght@400;500&display=swap">
+<style>
+/* Layout: one narrow column. Premium dark look: midnight ink, champagne-gold accent, frosted cards over a fine fading grid. */
+:root{
+  --bg:#070b14; --surface:rgba(20,27,43,.72); --fg:#e9edf5; --muted:#8e9bb3;
+  --line:rgba(255,255,255,.09); --line-strong:rgba(217,181,110,.38);
+  --accent:#d9b56e; --accent-fg:#1a1304; --out:rgba(217,181,110,.08); --field:rgba(7,11,20,.65);
+  --glow1:rgba(58,92,180,.38); --glow2:rgba(217,181,110,.15); --grid:rgba(255,255,255,.05);
+  --font-display:"Space Grotesk",system-ui,sans-serif;
+  --font-body:"Inter",system-ui,sans-serif;
+  --font-mono:"JetBrains Mono",ui-monospace,Menlo,Consolas,monospace;
+  color-scheme:dark;
+}
+*{box-sizing:border-box}
+body{
+  background-color:var(--bg); color:var(--fg); font-family:var(--font-body); font-size:16px; line-height:1.5;
+  padding-block:32px 56px;
+  padding-left:max(16px, env(safe-area-inset-left, 0px));
+  padding-right:max(16px, env(safe-area-inset-right, 0px));
+}
+body::before{
+  content:""; position:fixed; inset:0; z-index:-1;
+  background:
+    radial-gradient(70rem 42rem at 50% -14%, var(--glow1), transparent 65%),
+    radial-gradient(42rem 30rem at 105% 105%, var(--glow2), transparent 60%);
+}
+body::after{
+  content:""; position:fixed; inset:0; z-index:-1; pointer-events:none;
+  background:
+    linear-gradient(var(--grid) 1px, transparent 1px) 0 0/44px 44px,
+    linear-gradient(90deg, var(--grid) 1px, transparent 1px) 0 0/44px 44px;
+  -webkit-mask-image:radial-gradient(ellipse 80% 60% at 50% 0%, #000 0%, transparent 78%);
+  mask-image:radial-gradient(ellipse 80% 60% at 50% 0%, #000 0%, transparent 78%);
+}
+.wrap{max-width:560px; margin:0 auto; display:flex; flex-direction:column; gap:18px; min-width:0}
+.eyebrow{font:600 .72rem var(--font-body); letter-spacing:.2em; text-transform:uppercase; color:var(--accent); margin:0 0 10px}
+h1{font-family:var(--font-display); font-weight:700; font-size:2.1rem; line-height:1.08; letter-spacing:-.02em; margin:0; text-wrap:balance}
+.sub{margin:8px 0 0; color:var(--muted); font-size:.95rem}
+.tabs{display:flex; gap:4px; border-bottom:1px solid var(--line)}
+.tab{
+  flex:1; background:none; border:0; border-bottom:2px solid transparent; color:var(--muted);
+  font:500 .95rem var(--font-body); letter-spacing:.02em; padding:12px 8px; cursor:pointer;
+}
+.tab[aria-selected="true"]{color:var(--accent); border-bottom-color:var(--accent)}
+.tab:focus-visible, .seg button:focus-visible, .btn:focus-visible, input:focus-visible, textarea:focus-visible{outline:2px solid var(--accent); outline-offset:2px}
+.panel{display:flex; flex-direction:column; gap:18px; min-width:0}
+.card{
+  background:var(--surface); border:1px solid var(--line); border-radius:14px; padding:18px;
+  display:flex; flex-direction:column; gap:14px; min-width:0;
+  -webkit-backdrop-filter:blur(14px); backdrop-filter:blur(14px);
+  box-shadow:inset 0 1px 0 rgba(255,255,255,.06), 0 24px 48px -24px rgba(0,0,0,.65);
+}
+label,.lbl{font-size:.72rem; font-weight:600; letter-spacing:.14em; text-transform:uppercase; color:var(--muted)}
+.seg{display:grid; grid-template-columns:1fr 1fr; border:1px solid var(--line); border-radius:10px; overflow:hidden; background:var(--field)}
+.seg button{background:none; border:0; color:var(--muted); font:500 1rem var(--font-body); padding:11px; cursor:pointer}
+.seg button[aria-pressed="true"]{background:linear-gradient(180deg,#e6c685,#c79c51); color:var(--accent-fg); font-weight:600}
+.row{display:flex; gap:12px; flex-wrap:wrap; align-items:flex-end}
+.row > div{display:flex; flex-direction:column; gap:6px; min-width:0}
+input,textarea{
+  width:100%; background:var(--field); color:var(--fg); border:1px solid var(--line); border-radius:10px;
+  font:400 1rem var(--font-mono); padding:11px 13px;
+}
+input:focus,textarea:focus{border-color:var(--line-strong)}
+textarea{resize:vertical; min-height:88px}
+#key{width:6rem}
+.out{background:var(--out); border:1px solid var(--line-strong); border-radius:10px; padding:14px; font-family:var(--font-mono); font-size:1.1rem; word-break:break-all; white-space:pre-wrap; min-height:52px}
+.btn{background:linear-gradient(180deg,#e6c685,#c79c51); color:var(--accent-fg); border:0; border-radius:10px; font:600 .92rem var(--font-body); padding:10px 16px; cursor:pointer; align-self:flex-start}
+.btn.ghost{background:none; color:var(--accent); border:1px solid var(--line-strong)}
+.scroll{overflow-x:auto}
+table{border-collapse:collapse; width:100%; font-family:var(--font-mono); font-size:.9rem; font-variant-numeric:tabular-nums}
+th,td{text-align:left; padding:7px 8px; border-bottom:1px solid var(--line); white-space:nowrap}
+th{font:600 .7rem var(--font-body); letter-spacing:.12em; text-transform:uppercase; color:var(--muted)}
+td.skip{color:var(--muted)}
+pre{margin:0; font:400 .82rem/1.6 var(--font-mono); overflow-x:auto; background:var(--field); border:1px solid var(--line); border-radius:10px; padding:14px}
+.note{font-size:.9rem; color:var(--muted); margin:0}
+.note b{color:var(--fg); font-weight:600}
+.codehead{display:flex; justify-content:space-between; align-items:center; gap:8px; flex-wrap:wrap}
+</style>
+
+<div class="wrap">
+  <header>
+    <p class="eyebrow">Shift cipher &middot; C + x86 assembly</p>
+    <h1>Caesar Cipher Lab</h1>
+    <p class="sub">Shift letters by a key from 0 to 25. Decrypting shifts them back.</p>
+  </header>
+
+  <div class="tabs" role="tablist">
+    <button class="tab" role="tab" id="tab-cipher" aria-selected="true" aria-controls="panel-cipher">Cipher</button>
+    <button class="tab" role="tab" id="tab-code" aria-selected="false" aria-controls="panel-code">Source code</button>
+  </div>
+
+  <section class="panel" id="panel-cipher" role="tabpanel" aria-labelledby="tab-cipher">
+    <div class="card">
+      <div class="seg" role="group" aria-label="Mode">
+        <button id="m-enc" aria-pressed="true">Encrypt</button>
+        <button id="m-dec" aria-pressed="false">Decrypt</button>
+      </div>
+      <div class="row">
+        <div><label for="key">Key</label><input id="key" type="number" inputmode="numeric" value="3"></div>
+      </div>
+      <div>
+        <label for="text">Text</label>
+        <textarea id="text" spellcheck="false">Hello, World!</textarea>
+      </div>
+    </div>
+
+    <div class="card">
+      <span class="lbl" id="outlbl">Encrypted</span>
+      <div class="out" id="out" aria-live="polite"></div>
+      <button class="btn ghost" id="copy">Copy result</button>
+    </div>
+
+    <div class="card">
+      <span class="lbl">Per-letter trace (first 12 characters)</span>
+      <div class="scroll">
+        <table>
+          <thead><tr><th>Char</th><th>Code</th><th>Shift</th><th>Result</th></tr></thead>
+          <tbody id="trace"></tbody>
+        </table>
+      </div>
+      <p class="note">Capital letters wrap inside 65 to 90 and lowercase inside 97 to 122. Anything else passes through unchanged.</p>
+    </div>
+  </section>
+
+  <section class="panel" id="panel-code" role="tabpanel" aria-labelledby="tab-code" hidden>
+    <div class="card">
+      <p class="note"><b>How this page relates to the code.</b> A web page cannot execute x86 assembly, so this page runs a JavaScript copy of the same compare-and-wrap steps. The original C and inline assembly program is below. It compiles with GCC on an Intel or AMD computer.</p>
+    </div>
+    <div class="card">
+      <div class="codehead"><span class="lbl">caesar.c (C with inline assembly)</span><button class="btn ghost" id="copycode">Copy code</button></div>
+      <pre id="code"></pre>
+      <p class="note">Compile with <b>gcc caesar.c -o caesar</b>, then run <b>./caesar</b>.</p>
+    </div>
+  </section>
+</div>
+
+<script>
+var CODE = String.raw`#include <stdio.h>
+#include <string.h>
+
+/* Assembly: shifts one letter by 'key' (0-25), leaves non-letters alone */
+__attribute__((noinline))
+int shift_char(int ch, int key)
+{
+    __asm__ __volatile__(
+        ".intel_syntax noprefix\n"
+        "cmp eax, 65\n"
+        "jl end%=\n"
+        "cmp eax, 90\n"
+        "jle upper%=\n"
+        "cmp eax, 97\n"
+        "jl end%=\n"
+        "cmp eax, 122\n"
+        "jg end%=\n"
+        "sub eax, 97\n"
+        "add eax, ecx\n"
+        "cmp eax, 26\n"
+        "jl lowdone%=\n"
+        "sub eax, 26\n"
+        "lowdone%=:\n"
+        "add eax, 97\n"
+        "jmp end%=\n"
+        "upper%=:\n"
+        "sub eax, 65\n"
+        "add eax, ecx\n"
+        "cmp eax, 26\n"
+        "jl updone%=\n"
+        "sub eax, 26\n"
+        "updone%=:\n"
+        "add eax, 65\n"
+        "end%=:\n"
+        ".att_syntax prefix\n"
+        : "+a"(ch)
+        : "c"(key)
+        : "cc"
+    );
+    return ch;
+}
+
+int main(void)
+{
+    char text[256];
+    int key, choice, i;
+
+    printf("1. Encrypt\n2. Decrypt\nChoice: ");
+    scanf("%d", &choice);
+    printf("Enter key: ");
+    scanf("%d", &key);
+    getchar();
+
+    printf("Enter text: ");
+    fgets(text, sizeof(text), stdin);
+    text[strcspn(text, "\n")] = '\0';
+
+    key = ((key % 26) + 26) % 26;
+    if (choice == 2)
+        key = (26 - key) % 26;
+
+    for (i = 0; text[i] != '\0'; i++)
+        text[i] = (char)shift_char(text[i], key);
+
+    printf("%s: %s\n", choice == 1 ? "Encrypted" : "Decrypted", text);
+    return 0;
+}
+`;
+
+var mode = 1;
+var $ = function(id){ return document.getElementById(id); };
+
+/* Same steps as the assembly routine: compare, subtract base, add key, wrap, add base. */
+function shiftChar(ch, key){
+  var e;
+  if (ch < 65) return ch;
+  if (ch <= 90){ e = ch - 65 + key; if (e >= 26) e -= 26; return e + 65; }
+  if (ch < 97 || ch > 122) return ch;
+  e = ch - 97 + key; if (e >= 26) e -= 26; return e + 97;
+}
+
+function effectiveKey(){
+  var k = parseInt($("key").value, 10);
+  if (isNaN(k)) k = 0;
+  k = ((k % 26) + 26) % 26;
+  if (mode === 2) k = (26 - k) % 26;
+  return k;
+}
+
+function run(){
+  var key = effectiveKey();
+  var text = $("text").value;
+  var out = "";
+  var rows = "";
+  for (var i = 0; i < text.length; i++){
+    var c = text.charCodeAt(i);
+    var r = shiftChar(c, key);
+    out += String.fromCharCode(r);
+    if (i < 12){
+      var isLetter = r !== c || (c >= 65 && c <= 90) || (c >= 97 && c <= 122);
+      var shown = text.charAt(i) === " " ? "space" : text.charAt(i);
+      if (isLetter){
+        rows += "<tr><td></td><td>" + c + "</td><td>+" + key + "</td><td></td></tr>";
+      } else {
+        rows += "<tr class='s'><td></td><td>" + c + "</td><td>skip</td><td></td></tr>";
+      }
+    }
+  }
+  $("out").textContent = out;
+  $("outlbl").textContent = mode === 1 ? "Encrypted" : "Decrypted";
+
+  var body = $("trace");
+  body.textContent = "";
+  for (var j = 0; j < Math.min(text.length, 12); j++){
+    var cc = text.charCodeAt(j), rr = shiftChar(cc, key);
+    var tr = document.createElement("tr");
+    var letter = (cc >= 65 && cc <= 90) || (cc >= 97 && cc <= 122);
+    var cells = [
+      cc === 32 ? "space" : text.charAt(j),
+      String(cc),
+      letter ? "+" + key : "skip",
+      cc === 32 ? "space" : String.fromCharCode(rr)
+    ];
+    for (var m = 0; m < cells.length; m++){
+      var td = document.createElement("td");
+      td.textContent = cells[m];
+      if (!letter && m >= 2) td.className = "skip";
+      tr.appendChild(td);
+    }
+    body.appendChild(tr);
+  }
+}
+
+function setMode(m){
+  mode = m;
+  $("m-enc").setAttribute("aria-pressed", m === 1 ? "true" : "false");
+  $("m-dec").setAttribute("aria-pressed", m === 2 ? "true" : "false");
+  run();
+}
+
+function selectTab(name){
+  var isCipher = name === "cipher";
+  $("tab-cipher").setAttribute("aria-selected", isCipher ? "true" : "false");
+  $("tab-code").setAttribute("aria-selected", isCipher ? "false" : "true");
+  $("panel-cipher").hidden = !isCipher;
+  $("panel-code").hidden = isCipher;
+}
+
+function copyText(text, btn, node){
+  var label = btn.textContent;
+  function done(ok){
+    btn.textContent = ok ? "Copied" : "Press and hold to copy";
+    setTimeout(function(){ btn.textContent = label; }, 1500);
+  }
+  function fallback(){
+    try {
+      var range = document.createRange();
+      range.selectNodeContents(node);
+      var sel = window.getSelection();
+      sel.removeAllRanges(); sel.addRange(range);
+      done(false);
+    } catch (e) { done(false); }
+  }
+  try {
+    navigator.clipboard.writeText(text).then(function(){ done(true); }, fallback);
+  } catch (e) { fallback(); }
+}
+
+$("m-enc").addEventListener("click", function(){ setMode(1); });
+$("m-dec").addEventListener("click", function(){ setMode(2); });
+$("key").addEventListener("input", run);
+$("text").addEventListener("input", run);
+$("tab-cipher").addEventListener("click", function(){ selectTab("cipher"); });
+$("tab-code").addEventListener("click", function(){ selectTab("code"); });
+$("copy").addEventListener("click", function(){ copyText($("out").textContent, $("copy"), $("out")); });
+$("copycode").addEventListener("click", function(){ copyText(CODE, $("copycode"), $("code")); });
+
+$("code").textContent = CODE;
+run();
+</script>
